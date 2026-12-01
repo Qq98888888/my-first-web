@@ -1000,6 +1000,7 @@ $('bC14').onclick = () => { closeDrawer(); flyTo(CCTV[14].tgt, CCTV[14].pos, 0.9
 $('bC15').onclick = () => { closeDrawer(); flyTo(CCTV[15].tgt, CCTV[15].pos, 0.9, CCTV[15].fov); toast('มุมกล้อง CH15'); };
 $('b3d').onclick = () => { closeDrawer(); flyTo(HOME.tgt, HOME.pos); };
 $('bBig').onclick = () => flyBig();
+window.vaultView = (p, t, fov = null) => { fly = null; fovOverride = fov; camera.position.set(...p); controls.target.set(...t); controls.update(); }; // for exporting still images
 
 // search
 const qEl = $('q'), resEl = $('results');
