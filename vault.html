@@ -236,6 +236,8 @@ table.cols td:first-child{white-space:nowrap;color:var(--yellow);font-weight:600
     <div class="ov ov-right">
       <button class="ibtn" id="bTop" title="มุมบน"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg></button>
       <button class="ibtn" id="b3d" title="มุมมอง 3D">3D</button>
+      <button class="ibtn" id="bC14" title="มุมกล้อง CCTV ช่อง 14">C14</button>
+      <button class="ibtn" id="bC15" title="มุมกล้อง CCTV ช่อง 15">C15</button>
       <button class="ibtn" id="bBig" title="มุมของใหญ่"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 8l9-5 9 5-9 5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/></svg></button>
     </div>
     <div class="toast" id="toast"></div>
@@ -461,36 +463,60 @@ view.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1020);
-const camera = new THREE.PerspectiveCamera(48, 1, 0.05, 100);
-const HOME = { pos: new THREE.Vector3(0, 8.6, 9.6), tgt: new THREE.Vector3(0, 0.4, -0.2) };
+const camera = new THREE.PerspectiveCamera(48, 1, 0.03, 60);
+/* Room modelled from CCTV CH14 + CH15.  x → right wall, z → front wall (steel racks), y up.
+   Back wall: safe + 10 drawer cabinets · right wall: 2 cabinets + figurine stand · front wall: 2 steel racks
+   left wall: low drawer cabinet + money counter, certificate, window, fan · centre: desk, chairs, floor lamp */
+const RW = 5.2, RD = 3.4, RH = 2.7;
+const BACK = -RD / 2, FRONT = RD / 2, LEFT = -RW / 2, RIGHT = RW / 2;
+const HOME = { pos: new THREE.Vector3(-1.6, 6.4, 4.3), tgt: new THREE.Vector3(0.1, 0.3, -0.25) };
+const CCTV = {
+  14: { pos: new THREE.Vector3(1.05, 2.4, FRONT - 0.1), tgt: new THREE.Vector3(-0.25, 0.3, BACK + 0.5), fov: 82 },
+  15: { pos: new THREE.Vector3(0.75, 2.35, BACK + 0.08), tgt: new THREE.Vector3(-0.2, 0.55, FRONT - 0.5), fov: 70 },
+};
 camera.position.copy(HOME.pos);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(HOME.tgt);
-Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, maxPolarAngle: Math.PI * 0.48, minDistance: 0.6, maxDistance: 22 });
+Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, maxPolarAngle: Math.PI * 0.49, minDistance: 0.35, maxDistance: 14 });
 
-scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x1a1f33, 0.9));
-const key = new THREE.DirectionalLight(0xffffff, 1.2);
-key.position.set(3, 9, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
-Object.assign(key.shadow.camera, { left: -6, right: 6, top: 7, bottom: -7, near: 1, far: 25 }); key.shadow.bias = -0.0004;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7280, 1.05));
+const key = new THREE.DirectionalLight(0xfff8ee, 1.0);
+key.position.set(1.5, 6, 3); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 15 }); key.shadow.bias = -0.0005;
 scene.add(key);
-const ceil = new THREE.PointLight(0xfff1c7, 0.8, 12); ceil.position.set(0, 3, 0); scene.add(ceil);
+const ceil = new THREE.PointLight(0xffffff, 0.6, 8); ceil.position.set(0, RH - 0.1, 0); scene.add(ceil);
 
-// room 6 x 10 m
-const RW = 6, RD = 10, RH = 2.8;
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(RW, RD), new THREE.MeshStandardMaterial({ color: 0x1c2333, roughness: 0.85 }));
-floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-const grid = new THREE.GridHelper(10, 20, 0x2b3550, 0x232c42); grid.position.y = 0.002; grid.scale.x = 0.6; scene.add(grid);
-const wallMat = new THREE.MeshStandardMaterial({ color: 0x334155, transparent: true, opacity: 0.4, side: THREE.DoubleSide });
-for (const [w, x, z, ry] of [[RW, 0, -RD / 2, 0], [RD, -RW / 2, 0, Math.PI / 2], [RD, RW / 2, 0, Math.PI / 2]]) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, RH), wallMat); m.position.set(x, RH / 2, z); m.rotation.y = ry; scene.add(m);
+/* materials + helpers */
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o });
+const M_METAL = mat(0xb9bec5, { metalness: 0.45, roughness: 0.45 });
+const M_DARK = mat(0x2f3338, { metalness: 0.5, roughness: 0.4 });
+const M_BLACK = mat(0x15171a, { roughness: 0.5 });
+const M_WHITE = mat(0xf1f1ee);
+const M_WOOD = mat(0x9a6b43, { roughness: 0.75 });
+const M_DESK = mat(0xd9ccb2, { roughness: 0.7 });
+function box(w, h, d, m, x, y, z, parent = scene, shadow = true) {
+  const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z);
+  o.castShadow = shadow; o.receiveShadow = true; parent.add(o); return o;
 }
-const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(RW, RH, RD)), new THREE.LineBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.3 }));
-edge.position.y = RH / 2; scene.add(edge);
-// vault door (front wall)
-const door = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.18, 40), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.3, transparent: true, opacity: 0.35 }));
-door.rotation.x = Math.PI / 2; door.position.set(0, 1.05, RD / 2); scene.add(door);
-const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.04, 8, 24), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.3 }));
-wheel.position.set(0, 1.05, RD / 2 - 0.12); scene.add(wheel);
+function cyl(rt, rb, h, m, x, y, z, parent = scene, seg = 20) {
+  const o = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o;
+}
+
+/* floor: 60 cm ceramic tiles */
+{
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  x.fillStyle = '#d7dadd'; x.fillRect(0, 0, 256, 256); x.strokeStyle = '#a9adb2'; x.lineWidth = 3; x.strokeRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(RW / 0.6, RD / 0.6); t.colorSpace = THREE.SRGBColorSpace;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(RW, RD), mat(0xffffff, { map: t, roughness: 0.35 }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+}
+/* walls: planes facing inward, so the near walls disappear when viewed from outside (dollhouse view) */
+const wallMat = mat(0xe4e6e8, { roughness: 0.9 });
+for (const [w, x, z, ry] of [[RW, 0, BACK, 0], [RW, 0, FRONT, Math.PI], [RD, LEFT, 0, Math.PI / 2], [RD, RIGHT, 0, -Math.PI / 2]]) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, RH), wallMat); m.position.set(x, RH / 2, z); m.rotation.y = ry; m.receiveShadow = true; scene.add(m);
+}
+const roomEdge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(RW, RH, RD)), new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.35 }));
+roomEdge.position.y = RH / 2; scene.add(roomEdge);
 
 function label(text, { color = '#e6edf6', border = '#facc15', size = 0.32 } = {}) {
   const c = document.createElement('canvas'), ctx = c.getContext('2d');
@@ -503,92 +529,218 @@ function label(text, { color = '#e6edf6', border = '#facc15', size = 0.32 } = {}
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false })); s.scale.set(size * w / 74, size, 1); s.renderOrder = 10; return s;
 }
 
-// drawer-number textures
+/* drawer-front textures: grey steel, white label card with drawer no., black pull slot */
 const numTex = [null];
 for (let d = 1; d <= DRAWERS; d++) {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 80; const x = c.getContext('2d');
-  x.fillStyle = '#ffffff'; x.fillRect(0, 0, 128, 80);
-  x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(0, 0, 128, 3); x.fillRect(0, 77, 128, 3);
-  x.fillStyle = '#334155'; x.font = 'bold 34px "JetBrains Mono", monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(String(d), 64, 30);
-  x.fillStyle = '#64748b'; x.fillRect(44, 56, 40, 8);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; numTex.push(t);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
+  x.fillStyle = '#c3c7cc'; x.fillRect(0, 0, 256, 64);
+  x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(0, 61, 256, 3); x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(0, 0, 256, 2);
+  x.fillStyle = '#1b1d20'; x.fillRect(100, 18, 62, 24);                       // pull slot
+  x.fillStyle = '#fbfbf7'; x.fillRect(176, 17, 56, 28); x.strokeStyle = '#8f949a'; x.lineWidth = 2; x.strokeRect(176, 17, 56, 28); // label card
+  x.fillStyle = '#26292d'; x.font = 'bold 22px "JetBrains Mono", monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(d), 204, 32);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; numTex.push(t);
 }
 
-// cabinets: 6 pairs (white+yellow). pairs 1-3 on left wall, 4-6 on right wall, front→back
-const CW = 0.9, CH = 1.92, CD = 0.6, DW = 0.42, DH = 0.27, ROW_H = 0.29;
-const cabinets = [];  // [slot][col]
+/* drawer cabinets — single column of 12 drawers (drawer 1 at top) */
+const CW = 0.42, CH = 1.42, CD = 0.62, DW = 0.38, DH = 0.094, PITCH = 0.1, BASE = 0.1;
+const cabinets = Array.from({ length: PAIRS }, () => []);  // [slot][col]
 const fronts = [];
 const bodyGeo = new THREE.BoxGeometry(CW, CH, CD);
-const frontGeo = new THREE.BoxGeometry(DW, DH, 0.025);
-const trayGeo = new THREE.BoxGeometry(DW - 0.04, 0.05, 0.54);
-for (let s = 0; s < PAIRS; s++) {
-  cabinets.push([]);
-  const left = s < 3, k = s % 3;
-  for (let col = 0; col < 2; col++) {
-    const idx = k * 2 + col;
-    const g = new THREE.Group();
-    g.position.set(left ? -RW / 2 + CD / 2 + 0.05 : RW / 2 - CD / 2 - 0.05, 0, 3.7 - idx * 0.95 - k * 0.4);
-    g.rotation.y = left ? Math.PI / 2 : -Math.PI / 2;
-    const body = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ color: CAB[col].hex, metalness: 0.35, roughness: 0.5 }));
-    body.material.color.multiplyScalar(0.78);
-    body.position.y = CH / 2; body.castShadow = body.receiveShadow = true; g.add(body);
-    const drawers = [null];
-    for (let d = 1; d <= DRAWERS; d++) {
-      const colI = Math.floor((d - 1) / 6), rowTop = (d - 1) % 6;
-      const dg = new THREE.Group();
-      dg.position.set(colI === 0 ? -0.22 : 0.22, 0.09 + (5 - rowTop) * ROW_H + DH / 2 + 0.02, CD / 2);
-      const fm = new THREE.MeshStandardMaterial({ color: CAB[col].hex, map: numTex[d], metalness: 0.25, roughness: 0.45 });
-      const front = new THREE.Mesh(frontGeo, fm); front.position.z = 0.013; front.castShadow = true;
-      front.userData = { s, col, d }; dg.add(front); fronts.push(front);
-      const tray = new THREE.Mesh(trayGeo, new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.5, roughness: 0.5 }));
-      tray.position.set(0, -DH / 2 + 0.04, -0.27); tray.visible = false; dg.add(tray);
-      g.add(dg);
-      drawers.push({ g: dg, front, tray, z0: CD / 2, open: 0, target: 0 });
-    }
-    scene.add(g);
-    cabinets[s].push({ s, col, g, body, drawers });
+const frontGeo = new THREE.BoxGeometry(DW, DH, 0.02);
+const trayGeo = new THREE.BoxGeometry(DW - 0.05, 0.012, 0.55);
+const trayWallGeo = new THREE.BoxGeometry(DW - 0.05, 0.07, 0.01);
+// physical order: back wall left→right = cabinets 1..10, right wall back→front = 11..12
+// default mapping (to be confirmed): cabinet n → pair ⌈n/2⌉, odd = white, even = yellow
+const PHYS = [];
+for (let i = 0; i < 10; i++) PHYS.push({ x: LEFT + 0.78 + CW / 2 + i * CW, z: BACK + CD / 2, ry: 0 });
+for (let i = 0; i < 2; i++) PHYS.push({ x: RIGHT - CD / 2, z: BACK + CD + 0.02 + CW / 2 + i * CW, ry: -Math.PI / 2 });
+PHYS.forEach((p, i) => {
+  const s = Math.floor(i / 2), col = i % 2;
+  const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = p.ry;
+  const body = box(CW - 0.004, CH, CD, M_METAL, 0, CH / 2, 0, g);
+  box(CW - 0.004, 0.012, CD, mat(0xcfd3d8, { metalness: 0.4 }), 0, CH + 0.006, 0, g);                    // top plate
+  box(CW - 0.02, 0.018, 0.012, mat(CAB[col].hex, { emissive: CAB[col].hex, emissiveIntensity: 0.15 }), 0, CH - 0.03, CD / 2 + 0.004, g, false); // colour tag strip
+  box(CW - 0.004, BASE - 0.02, 0.01, M_DARK, 0, (BASE - 0.02) / 2, CD / 2 - 0.02, g, false);           // kick plate
+  const drawers = [null];
+  for (let d = 1; d <= DRAWERS; d++) {
+    const dg = new THREE.Group();
+    dg.position.set(0, BASE + (DRAWERS - d) * PITCH + PITCH / 2, CD / 2);
+    const front = new THREE.Mesh(frontGeo, mat(0xffffff, { map: numTex[d], metalness: 0.3, roughness: 0.5 }));
+    front.position.z = 0.011; front.castShadow = true; front.userData = { s, col, d };
+    dg.add(front); fronts.push(front);
+    const tray = new THREE.Group(); tray.visible = false;
+    box(DW - 0.05, 0.012, 0.55, M_METAL, 0, -DH / 2 + 0.006, -0.275, tray, false);
+    box(DW - 0.05, 0.07, 0.01, M_METAL, 0, -DH / 2 + 0.035, -0.55, tray, false);
+    box(0.01, 0.07, 0.55, M_METAL, -(DW - 0.05) / 2, -DH / 2 + 0.035, -0.275, tray, false);
+    box(0.01, 0.07, 0.55, M_METAL, (DW - 0.05) / 2, -DH / 2 + 0.035, -0.275, tray, false);
+    dg.add(tray); g.add(dg);
+    drawers.push({ g: dg, front, tray, z0: CD / 2, open: 0, target: 0 });
   }
-}
-// pair labels
-const pairLabels = [];
-document.fonts.ready.then(() => {
-  for (let s = 0; s < PAIRS; s++) {
-    const a = cabinets[s][0].g.position, b = cabinets[s][1].g.position;
-    const l = label(`คู่ ${s + 1} · ${pairMonths(s)}`, { size: 0.28 });
-    l.position.set((a.x + b.x) / 2, CH + 0.32, (a.z + b.z) / 2); scene.add(l); pairLabels.push(l);
-  }
-  const bl = label('📦 มุมของใหญ่', { color: '#22d3ee', border: '#22d3ee', size: 0.34 });
-  bl.position.set(0, 1.5, BIG_Z0 - 0.6); scene.add(bl);
+  scene.add(g);
+  cabinets[s][col] = { s, col, g, body, drawers, phys: i + 1 };
 });
 
-// big-item corner (back of room)
-const BIG_Z0 = -3.05, BIG_COLS = 8, BIG_ROWS = 3, BIG_SP = 0.68;
-const bigFloor = new THREE.Mesh(new THREE.PlaneGeometry(RW - 0.4, 1.9), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.07 }));
-bigFloor.rotation.x = -Math.PI / 2; bigFloor.position.set(0, 0.006, BIG_Z0 - 0.7); scene.add(bigFloor);
-const bigEdge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(RW - 0.4, 1.9)), new THREE.LineBasicMaterial({ color: 0x22d3ee }));
-bigEdge.rotation.x = -Math.PI / 2; bigEdge.position.copy(bigFloor.position); scene.add(bigEdge);
+/* safe (back-left corner) */
+{
+  const sx = LEFT + 0.38, sz = BACK + 0.32;
+  box(0.68, 1.18, 0.62, mat(0x3a3e44, { metalness: 0.55, roughness: 0.35 }), sx, 0.59, sz);
+  box(0.6, 1.08, 0.02, mat(0x464b52, { metalness: 0.6, roughness: 0.3 }), sx, 0.6, sz + 0.32);
+  const dial = cyl(0.07, 0.07, 0.04, mat(0xd1d5db, { metalness: 0.9, roughness: 0.2 }), sx + 0.12, 0.72, sz + 0.34); dial.rotation.x = Math.PI / 2;
+  box(0.12, 0.05, 0.02, M_WHITE, sx - 0.12, 0.98, sz + 0.335, scene, false);                       // brand plate
+  box(0.36, 0.28, 0.03, mat(0x6b7280), sx - 0.05, 1.33, sz - 0.12);                                // photo frame on top
+  box(0.16, 0.12, 0.14, mat(0x8b5a2b), sx + 0.2, 1.24, sz + 0.05);
+}
+/* low drawer cabinet + money counter (left wall) */
+{
+  const cx = LEFT + 0.3, cz = BACK + 1.4;
+  box(0.6, 0.86, 0.8, mat(0x5b6168, { metalness: 0.4, roughness: 0.45 }), cx, 0.43, cz);
+  box(0.62, 0.03, 0.82, mat(0xd8dbde), cx, 0.875, cz);
+  for (let i = 0; i < 6; i++) box(0.012, 0.03, 0.1, M_BLACK, cx + 0.305, 0.76 - i * 0.12, cz - 0.15, scene, false);
+  box(0.012, 0.5, 0.3, mat(0x50565c), cx + 0.303, 0.45, cz + 0.2, scene, false);                   // side door
+  box(0.26, 0.17, 0.3, mat(0x2a2d31, { metalness: 0.5 }), cx + 0.02, 0.975, cz - 0.15);            // money counter
+  const wire = mat(0x111111, { metalness: 0.6 });
+  for (const [dx, dz] of [[-0.18, 0.05], [0.18, 0.05], [-0.18, 0.35], [0.18, 0.35]]) box(0.015, 0.4, 0.015, wire, cx + dx, 1.09, cz + dz, scene, false);
+  box(0.38, 0.012, 0.32, wire, cx, 1.29, cz + 0.2, scene, false);                                  // wire shelf
+  const cert = box(0.012, 0.5, 0.38, mat(0xf5f3ea), LEFT + 0.008, 1.55, cz - 0.15, scene, false);  // framed certificate
+  box(0.01, 0.42, 0.3, mat(0x9ca3af), LEFT + 0.016, 1.57, cz - 0.15, scene, false);
+}
+/* pedestal with figurine, next to desk */
+{
+  const px = LEFT + 0.88, pz = BACK + 1.55;
+  box(0.5, 0.9, 0.48, mat(0x6b7178, { roughness: 0.5 }), px, 0.45, pz);
+  box(0.46, 0.32, 0.44, M_WHITE, px + 0.02, 1.06, pz - 0.05);
+  cyl(0.11, 0.14, 0.12, mat(0x8a8f97, { metalness: 0.7 }), px + 0.02, 1.28, pz - 0.05);
+  const fig = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), mat(0xf3eee2, { roughness: 0.3 })); fig.scale.y = 1.4; fig.position.set(px + 0.02, 1.47, pz - 0.05); scene.add(fig);
+}
+/* folding desk + chairs */
+const DESK = { x: -0.75, z: BACK + 1.45, w: 1.2, d: 0.6, h: 0.74 };
+{
+  box(DESK.w, 0.03, DESK.d, M_DESK, DESK.x, DESK.h, DESK.z);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const l = box(0.03, DESK.h, 0.03, M_BLACK, DESK.x + sx * (DESK.w / 2 - 0.05), DESK.h / 2, DESK.z + sz * (DESK.d / 2 - 0.05));
+  }
+  box(DESK.w - 0.1, 0.02, 0.02, M_BLACK, DESK.x, 0.18, DESK.z, scene, false);
+  box(0.16, 0.025, 0.09, M_BLACK, DESK.x + 0.15, DESK.h + 0.03, DESK.z + 0.08);                   // calculator
+  box(0.3, 0.13, 0.2, mat(0x4b4f54), DESK.x - 0.35, DESK.h + 0.08, DESK.z - 0.08);                 // basket box
+  box(0.22, 0.008, 0.3, M_WHITE, DESK.x + 0.4, DESK.h + 0.02, DESK.z + 0.05);                      // papers
+  cyl(0.04, 0.04, 0.1, mat(0x111111), DESK.x + 0.33, DESK.h + 0.065, DESK.z - 0.12);               // tape dispenser
+  // black office chair (between desk and cabinets)
+  const ch = new THREE.Group(); ch.position.set(DESK.x + 0.1, 0, DESK.z - 0.55); scene.add(ch);
+  box(0.44, 0.06, 0.42, M_BLACK, 0, 0.46, 0, ch); box(0.44, 0.38, 0.05, M_BLACK, 0, 0.72, -0.2, ch);
+  for (const sx of [-1, 1]) box(0.025, 0.46, 0.025, mat(0x9ca3af, { metalness: 0.8 }), sx * 0.2, 0.23, 0, ch);
+  // round stool in front of desk
+  cyl(0.17, 0.17, 0.05, M_BLACK, DESK.x - 0.15, 0.5, DESK.z + 0.55);
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.6; const l = cyl(0.012, 0.012, 0.5, M_BLACK, DESK.x - 0.15 + Math.cos(a) * 0.13, 0.25, DESK.z + 0.55 + Math.sin(a) * 0.13, scene, 6); }
+  // wooden reclining chair with cushion
+  const rc = new THREE.Group(); rc.position.set(0.25, 0, DESK.z + 0.5); rc.rotation.y = -0.35; scene.add(rc);
+  for (const sx of [-1, 1]) {
+    const a = box(0.04, 0.04, 0.95, M_WOOD, sx * 0.28, 0.55, 0.05, rc); a.rotation.x = 0.12;          // arm rails
+    box(0.04, 0.55, 0.04, M_WOOD, sx * 0.28, 0.27, 0.45, rc); box(0.04, 0.42, 0.04, M_WOOD, sx * 0.28, 0.21, -0.3, rc);
+  }
+  const seat = box(0.52, 0.06, 0.5, mat(0xe7e3d8), 0, 0.4, 0.15, rc); seat.rotation.x = -0.12;
+  const back = new THREE.Group(); back.position.set(0, 0.42, -0.12); back.rotation.x = -0.45; rc.add(back);
+  for (let i = 0; i < 9; i++) box(0.5, 0.035, 0.015, M_WOOD, 0, 0.12 + i * 0.075, 0, back);
+  box(0.04, 0.85, 0.04, M_WOOD, -0.27, 0.42, 0, back); box(0.04, 0.85, 0.04, M_WOOD, 0.27, 0.42, 0, back);
+  box(0.46, 0.42, 0.06, mat(0xeeeae0), 0, 0.3, 0.05, back);                                         // cushion
+}
+/* articulated floor lamp */
+{
+  const bx = 1.1, bz = BACK + 1.25;
+  cyl(0.17, 0.18, 0.025, M_WHITE, bx, 0.012, bz, scene, 32);
+  cyl(0.013, 0.013, 1.45, mat(0xe5e7eb, { metalness: 0.6 }), bx, 0.73, bz);
+  const arm = box(0.9, 0.02, 0.02, mat(0xe5e7eb, { metalness: 0.6 }), bx - 0.42, 1.55, bz - 0.05); arm.rotation.z = -0.12; arm.rotation.y = 0.15;
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.16, 20, 1, true), mat(0xffffff, { emissive: 0xfff4d6, emissiveIntensity: 0.3, side: THREE.DoubleSide }));
+  head.position.set(bx - 0.88, 1.5, bz - 0.1); scene.add(head);
+}
+/* figurine stand on right wall (front of right-wall cabinets) */
+{
+  const fz = BACK + CD + 0.02 + 2 * CW + 0.55;
+  box(0.48, 0.95, 0.95, M_WHITE, RIGHT - 0.26, 0.475, fz);
+  const dark = mat(0x3f3a35, { roughness: 0.4, metalness: 0.3 }), gold = mat(0xd4af37, { metalness: 0.8, roughness: 0.3 });
+  const b1 = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), dark); b1.scale.y = 1.5; b1.position.set(RIGHT - 0.28, 1.1, fz - 0.2); scene.add(b1);
+  cyl(0.05, 0.08, 0.2, gold, RIGHT - 0.25, 1.05, fz + 0.15); cyl(0.04, 0.05, 0.14, mat(0xf3eee2), RIGHT - 0.3, 1.02, fz + 0.35);
+  // vase + lily basket on top of back cabinets (right side)
+  cyl(0.06, 0.05, 0.28, mat(0xffffff, { transparent: true, opacity: 0.55 }), PHYS[8].x, CH + 0.15, BACK + 0.25);
+  cyl(0.13, 0.1, 0.1, M_BLACK, PHYS[9].x + 0.05, CH + 0.06, BACK + 0.3);
+  const fl = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), mat(0xf8f5ef)); fl.position.set(PHYS[9].x + 0.05, CH + 0.2, BACK + 0.3); scene.add(fl);
+  box(0.4, 0.22, 0.25, mat(0xf5f5f5), PHYS[1].x, CH + 0.11, BACK + 0.25);                         // shopping bag on top (left)
+}
+/* window + fan (left wall, toward the front) */
+{
+  const wz0 = BACK + 2.1, wz1 = FRONT - 0.15, wy0 = 0.95, wy1 = 2.3, cz = (wz0 + wz1) / 2;
+  const frame = mat(0xf4f4f2);
+  box(0.03, wy1 - wy0, wz1 - wz0, mat(0xbfd7ea, { transparent: true, opacity: 0.35 }), LEFT + 0.02, (wy0 + wy1) / 2, cz, scene, false);
+  for (let i = 0; i <= 6; i++) box(0.04, wy1 - wy0, 0.025, frame, LEFT + 0.03, (wy0 + wy1) / 2, wz0 + i * (wz1 - wz0) / 6, scene, false);
+  for (let i = 0; i <= 5; i++) box(0.04, 0.025, wz1 - wz0, frame, LEFT + 0.03, wy0 + i * (wy1 - wy0) / 5, cz, scene, false);
+  const fan = new THREE.Group(); fan.position.set(LEFT + 0.38, 2.3, FRONT - 0.18); fan.rotation.y = Math.PI - 0.5; scene.add(fan);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.012, 8, 32), M_WHITE); fan.add(ring);
+  cyl(0.05, 0.05, 0.08, M_WHITE, 0, 0, -0.06, fan).rotation.x = Math.PI / 2;
+  for (let i = 0; i < 3; i++) { const b = box(0.07, 0.17, 0.01, mat(0xe5e7eb), 0, 0, 0, fan, false); b.rotation.z = i * 2.09; b.position.set(Math.sin(i * 2.09) * 0.09, Math.cos(i * 2.09) * 0.09, 0); }
+  box(0.04, 0.04, 0.2, M_WHITE, -0.12, 0, -0.12, fan, false);
+}
+/* CCTV cameras */
+for (const k of [14, 15]) {
+  const c = CCTV[k], g = new THREE.Group(); g.position.copy(c.pos); g.lookAt(c.tgt); scene.add(g);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), M_WHITE); dome.rotation.x = -Math.PI / 2; g.add(dome);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.025, 16), M_BLACK); lens.position.z = 0.072; g.add(lens);
+}
+
+/* steel racks on the front wall = big-item corner (2 units × 3 shelves) */
+const RACK = { z0: FRONT - 0.64, d: 0.6, levels: [0.1, 0.75, 1.4], postH: 1.62,
+  units: [{ x0: 0.02, x1: RIGHT - 0.62 }, { x0: LEFT + 0.62, x1: -0.03 }] }; // unit 1 = right side (toward the right wall)
+{
+  const post = mat(0xb4b8bc, { metalness: 0.55, roughness: 0.45 }), shelf = mat(0xc9ccd0, { metalness: 0.4, roughness: 0.5 });
+  for (const u of RACK.units) {
+    const w = u.x1 - u.x0, cx = (u.x0 + u.x1) / 2, cz = RACK.z0 + RACK.d / 2;
+    for (const x of [u.x0 + 0.02, u.x1 - 0.02]) for (const z of [RACK.z0 + 0.02, RACK.z0 + RACK.d - 0.02]) box(0.04, RACK.postH, 0.04, post, x, RACK.postH / 2, z);
+    for (const y of RACK.levels) {
+      box(w, 0.025, RACK.d, shelf, cx, y, cz);
+      box(w, 0.05, 0.035, post, cx, y - 0.01, RACK.z0 + 0.015, scene, false);
+      for (const t of [0.3, 0.7]) box(0.14, 0.06, 0.004, M_WHITE, u.x0 + w * t, y - 0.012, RACK.z0 - 0.003, scene, false); // shelf tags
+    }
+    box(w, 0.04, 0.035, post, cx, RACK.postH - 0.03, RACK.z0 + 0.015, scene, false);
+  }
+  // plastic-wrapped bundle on top shelf (as seen on both cameras)
+  box(0.7, 0.18, 0.45, mat(0xe2e8f0, { transparent: true, opacity: 0.75, roughness: 0.2 }), 0.95, RACK.levels[2] + 0.11, RACK.z0 + 0.3);
+}
+const BIG_PER_ROW = 7, BIG_ROWS = 2, BIG_PER_SHELF = BIG_PER_ROW * BIG_ROWS, BIG_PER_UNIT = BIG_PER_SHELF * 3;
+const BIG_MAX = BIG_PER_UNIT * 2;
+function bigSlot(i) {
+  const u = Math.floor(i / BIG_PER_UNIT), r = i % BIG_PER_UNIT, lv = Math.floor(r / BIG_PER_SHELF), k = r % BIG_PER_SHELF;
+  return { u, lv, col: k % BIG_PER_ROW, row: Math.floor(k / BIG_PER_ROW), n: k + 1 };
+}
 const bigPos = i => {
-  const layer = Math.floor(i / (BIG_COLS * BIG_ROWS)), j = i % (BIG_COLS * BIG_ROWS);
-  return new THREE.Vector3(-((BIG_COLS - 1) * BIG_SP) / 2 + (j % BIG_COLS) * BIG_SP, 0.21 + layer * 0.44, BIG_Z0 - Math.floor(j / BIG_COLS) * BIG_SP);
+  const b = bigSlot(i), U = RACK.units[b.u], w = U.x1 - U.x0;
+  return new THREE.Vector3(U.x0 + (b.col + 0.5) * w / BIG_PER_ROW, RACK.levels[b.lv] + 0.0125 + 0.065, RACK.z0 + 0.17 + b.row * 0.27);
 };
-const spotName = i => `จุด ${String(i + 1).padStart(2, '0')}`;
-const BIG_MAX = 240;
-const bigMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.48, 0.42, 0.48), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), BIG_MAX);
+const spotName = i => { const b = bigSlot(i); return `ชั้นวาง ${b.u + 1} · ชั้น ${b.lv + 1} · ที่ ${b.n}`; };
+const bigMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 0.13, 0.2), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), BIG_MAX);
 bigMesh.castShadow = true; bigMesh.count = 0; scene.add(bigMesh);
 
-// open-drawer contents (one InstancedMesh reused)
-const trayItems = new THREE.InstancedMesh(new THREE.BoxGeometry(0.058, 0.04, 0.066), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), PER);
+/* labels */
+const pairLabels = [];
+document.fonts.ready.then(() => {
+  for (let s = 0; s < PAIRS; s++) for (const col of [0, 1]) {
+    const cab = cabinets[s][col], n = new THREE.Vector3(Math.sin(cab.g.rotation.y), 0, Math.cos(cab.g.rotation.y));
+    const l = label(`${s + 1}${col ? 'ล' : 'ข'}`, { size: 0.11, border: CAB[col].css });
+    l.position.copy(cab.g.position).add(new THREE.Vector3(0, CH + 0.12, 0)).addScaledVector(n, 0.2); scene.add(l); pairLabels.push(l);
+  }
+  const bl = label('📦 มุมของใหญ่ (ชั้นวางเหล็ก)', { color: '#22d3ee', border: '#22d3ee', size: 0.16 });
+  bl.position.set(0, RACK.postH + 0.15, RACK.z0 + 0.3); scene.add(bl); pairLabels.push(bl);
+});
+
+/* open-drawer contents (one InstancedMesh reused) — 30 envelopes, 5 across × 6 deep */
+const trayItems = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.035, 0.066), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), PER);
 trayItems.visible = false;
-const slotLocal = p => { const i = p - 1; return new THREE.Vector3(-0.15 + (i % 5) * 0.075, -DH / 2 + 0.085, -0.045 - Math.floor(i / 5) * 0.085); };
-const marker = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.08, 12), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+const slotLocal = p => { const i = p - 1; return new THREE.Vector3(-0.124 + (i % 5) * 0.062, -DH / 2 + 0.03, -0.06 - Math.floor(i / 5) * 0.085); };
+const marker = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.05, 12), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
 marker.rotation.x = Math.PI; marker.visible = false;
-const bigMarker = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.26, 16), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+const bigMarker = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 16), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
 bigMarker.rotation.x = Math.PI; bigMarker.visible = false; scene.add(bigMarker);
 const linkLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-  new THREE.LineDashedMaterial({ color: 0x22d3ee, dashSize: 0.12, gapSize: 0.08, depthTest: false }));
+  new THREE.LineDashedMaterial({ color: 0x22d3ee, dashSize: 0.08, gapSize: 0.05, depthTest: false }));
 linkLine.renderOrder = 8; linkLine.visible = false; scene.add(linkLine);
-const selOutline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(DW + 0.03, DH + 0.03, 0.04)),
+const selOutline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(DW + 0.02, DH + 0.012, 0.03)),
   new THREE.LineBasicMaterial({ color: 0xfacc15, depthTest: false, transparent: true }));
 selOutline.renderOrder = 9; selOutline.visible = false;
 
@@ -601,7 +753,7 @@ const tc = new THREE.Color();
 function paintFronts() {
   for (const f of fronts) {
     const { s, col, d } = f.userData, st = drawerStats(s, col, d), m = f.material;
-    if (mode === 'normal') m.color.setHex(CAB[col].hex);
+    if (mode === 'normal') m.color.setHex(0xffffff);
     else if (mode === 'fill') m.color.setHSL(0.33 * (1 - st.n / PER), 0.75, st.n ? 0.5 : 0.18);
     else if (mode === 'audit') { const a = drawerAudit(s, col, d); m.color.setHex(AUD_COL[a.state]); f.userData.hot = a.state === 'miss'; continue; }
     else m.color.setHex(st.conf ? COL.conf : st.lost ? COL.lost : st.due ? COL.due : 0x334155);
@@ -614,7 +766,7 @@ function paintBig() {
   bigList.slice(0, BIG_MAX).forEach((it, i) => {
     M.makeTranslation(bigPos(i)); bigMesh.setMatrixAt(i, M);
     const f = flag(it);
-    bigMesh.setColorAt(i, tc.setHex(mode === 'audit' ? AUD_COL[itemAudit(it)] : f === 'ok' ? 0xc8925a : COL[f]));
+    bigMesh.setColorAt(i, mode === 'audit' ? tc.setHex(AUD_COL[itemAudit(it)]) : f === 'ok' ? tc.setHSL(0.08, 0.12, 0.32 + (i * 37 % 10) / 40) : tc.setHex(COL[f]));
   });
   bigMesh.instanceMatrix.needsUpdate = true; if (bigMesh.instanceColor) bigMesh.instanceColor.needsUpdate = true;
 }
@@ -637,7 +789,8 @@ function fillTray(s, col, d) {
    ========================================================= */
 let sel = null;   // { s, col, d, p, code }
 let fly = null;
-function flyTo(tgt, pos, dur = 0.9) { fly = { t: 0, dur, t0: controls.target.clone(), p0: camera.position.clone(), t1: tgt.clone(), p1: pos.clone() }; }
+let fovOverride = null, baseFov = 48;
+function flyTo(tgt, pos, dur = 0.9, fov = null) { fovOverride = fov; fly = { t: 0, dur, t0: controls.target.clone(), p0: camera.position.clone(), t1: tgt.clone(), p1: pos.clone() }; }
 function cabNormal(cab) { return new THREE.Vector3(Math.sin(cab.g.rotation.y), 0, Math.cos(cab.g.rotation.y)); }
 
 function openDrawer(s, col, d, p = null, code = null, doFly = true, keepTab = false) {
@@ -664,7 +817,7 @@ function placeMarkers() {
   const v = slotLocal(sel.p); marker.position.set(v.x, v.y + 0.09, v.z); marker.visible = true;
   const it = cellItems(sel.s, sel.col, sel.d, sel.p).find(x => !sel.code || x.code === sel.code) || items.find(x => x.code === sel.code);
   if (it && it.big && present(it) && it.spot < BIG_MAX) {
-    const bp = bigPos(it.spot); bigMarker.position.set(bp.x, bp.y + 0.5, bp.z); bigMarker.visible = true; linkLine.visible = true;
+    const bp = bigPos(it.spot); bigMarker.position.set(bp.x, bp.y + 0.24, bp.z); bigMarker.visible = true; linkLine.visible = true;
   }
 }
 function updateLink() {
@@ -680,8 +833,8 @@ function focusCode(raw) {
   toast(`${fmtCode(p.code)} → ตู้${CAB[p.col].name} คู่ ${p.slot + 1} · ลิ้นชัก ${p.drawer} · ช่อง ${p.pos}${it && it.big && present(it) ? ' · ของใหญ่' : ''}`);
 }
 function flyBig(i = null) {
-  if (i != null && i < BIG_MAX) { const b = bigPos(i); flyTo(b, b.clone().add(new THREE.Vector3(0, 2, 2.6))); }
-  else flyTo(new THREE.Vector3(0, 0.3, BIG_Z0 - 0.7), new THREE.Vector3(0, 3.6, BIG_Z0 + 3.2));
+  if (i != null && i < BIG_MAX) { const b = bigPos(i); flyTo(b, b.clone().add(new THREE.Vector3(0, 1.1, -1.1))); }
+  else flyTo(new THREE.Vector3(0, 0.85, RACK.z0 + 0.3), new THREE.Vector3(0.2, 1.9, BACK + 0.9));
 }
 
 // picking
@@ -825,7 +978,9 @@ function setMode(m) {
   paintFronts(); paintBig(); renderLegend(); if (sel) fillTray(sel.s, sel.col, sel.d);
 }
 $('modes').addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) setMode(c.dataset.m); });
-$('bTop').onclick = () => { closeDrawer(); flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 13, 0.01)); };
+$('bTop').onclick = () => { closeDrawer(); flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 7.5, 0.01)); };
+$('bC14').onclick = () => { closeDrawer(); flyTo(CCTV[14].tgt, CCTV[14].pos, 0.9, CCTV[14].fov); toast('มุมกล้อง CH14'); };
+$('bC15').onclick = () => { closeDrawer(); flyTo(CCTV[15].tgt, CCTV[15].pos, 0.9, CCTV[15].fov); toast('มุมกล้อง CH15'); };
 $('b3d').onclick = () => { closeDrawer(); flyTo(HOME.tgt, HOME.pos); };
 $('bBig').onclick = () => flyBig();
 
@@ -919,7 +1074,7 @@ function tick() {
    ========================================================= */
 function resize() {
   const w = view.clientWidth, h = view.clientHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 1 ? 56 : 48; camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false); camera.aspect = w / h; baseFov = w / h < 1 ? 56 : 48; camera.fov = fovOverride ?? baseFov; camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(view); resize();
 const clock = new THREE.Clock();
@@ -939,6 +1094,8 @@ function loop() {
   if (marker.visible) marker.position.y = slotLocal(sel.p).y + 0.08 + Math.sin(t * 5) * 0.015;
   if (bigMarker.visible) bigMarker.rotation.y += dt * 2;
   updateLink();
+  { const want = fovOverride ?? baseFov; if (Math.abs(camera.fov - want) > 0.05) { camera.fov += (want - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); } }
+  for (const l of pairLabels) l.visible = fovOverride == null && camera.position.distanceTo(l.position) > 1.4;
   if (fly) {
     fly.t += dt; const k = ease(Math.min(1, fly.t / fly.dur));
     controls.target.lerpVectors(fly.t0, fly.t1, k); camera.position.lerpVectors(fly.p0, fly.p1, k);
