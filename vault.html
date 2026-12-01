@@ -531,15 +531,21 @@ function label(text, { color = '#e6edf6', border = '#facc15', size = 0.32 } = {}
 
 /* drawer-front textures: grey steel, white label card with drawer no., black pull slot */
 const numTex = [null];
-for (let d = 1; d <= DRAWERS; d++) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
+function drawDrawerFace(c, d) {
+  const x = c.getContext('2d');
   x.fillStyle = '#b6ae90'; x.fillRect(0, 0, 256, 64);
   x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(0, 61, 256, 3); x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(0, 0, 256, 2);
-  x.fillStyle = '#1b1d20'; x.fillRect(100, 18, 62, 24);                       // pull slot
-  x.fillStyle = '#fbfbf7'; x.fillRect(176, 17, 56, 28); x.strokeStyle = '#8f949a'; x.lineWidth = 2; x.strokeRect(176, 17, 56, 28); // label card
-  x.fillStyle = '#26292d'; x.font = 'bold 22px "JetBrains Mono", monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(d), 204, 32);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; numTex.push(t);
+  x.fillStyle = '#1b1d20'; x.fillRect(40, 20, 58, 24);                        // pull slot
+  // label card shows the ticket-number range kept in this drawer: 1–30, 31–60 … 331–360
+  x.fillStyle = '#fbfbf7'; x.fillRect(110, 9, 140, 46); x.strokeStyle = '#8f949a'; x.lineWidth = 2; x.strokeRect(110, 9, 140, 46);
+  x.fillStyle = '#1f2226'; x.font = 'bold 27px "JetBrains Mono", monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(`${(d - 1) * PER + 1}–${d * PER}`, 180, 33, 132);
 }
+for (let d = 1; d <= DRAWERS; d++) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; drawDrawerFace(c, d);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; numTex.push(t);
+}
+document.fonts.ready.then(() => numTex.forEach((t, d) => { if (t) { drawDrawerFace(t.image, d); t.needsUpdate = true; } }));
 
 /* drawer cabinets — single column of 12 drawers (drawer 1 at top) */
 const CW = 0.42, CH = 1.42, CD = 0.62, DW = 0.38, DH = 0.094, PITCH = 0.1, BASE = 0.1;
@@ -913,7 +919,7 @@ function renderDrawer() {
   const el = $('p-dr');
   if (!sel) { el.innerHTML = `<div class="empty">แตะลิ้นชักในโมเดล 3D หรือพิมพ์เลขทรัพย์ 8 หลัก<br>เพื่อดูว่าทรัพย์อยู่ตู้ไหน ลิ้นชักไหน ช่องไหน</div>`; return; }
   const { s, col, d, p } = sel, st = drawerStats(s, col, d), am = activeMonth(s);
-  let html = `<div class="dhead"><div class="t"><span class="cab" style="background:${CAB[col].css}"></span>ตู้${CAB[col].name} คู่ ${s + 1} · ลิ้นชัก ${d}
+  let html = `<div class="dhead"><div class="t"><span class="cab" style="background:${CAB[col].css}"></span>ตู้${CAB[col].name} คู่ ${s + 1} · ลิ้นชัก ${d} (เลข ${(d - 1) * PER + 1}–${d * PER})
       <div style="font-size:10.5px;color:var(--mut);font-weight:500;margin-top:1px">ลำดับ ${seqRange(d)} · เดือน ${pairMonths(s)} (ปัจจุบัน ${monthTxt(am.yy, am.mm)})</div></div>
     <div class="navb"><button data-nav="-1">‹</button><button data-nav="1">›</button><button data-nav="x">✕</button></div></div>`;
   if (st.conf) html += `<div class="warn">⚠ มี ${st.conf} ช่องที่มีทรัพย์มากกว่า 1 ชิ้น (ของเดือนเก่าที่ยังไม่ออกจากตู้ ตอนวนกลับมาใช้คู่เดิม) ควรตรวจสอบ</div>`;
@@ -965,8 +971,9 @@ function renderCabs() {
 }
 $('p-cab').addEventListener('click', e => {
   const r = e.target.closest('[data-s]'); if (!r) return;
-  const cab = cabinets[+r.dataset.s][+r.dataset.c], n = cabNormal(cab), P = cab.g.position.clone().setY(1);
-  closeDrawer(); flyTo(P, P.clone().addScaledVector(n, 2.6).add(new THREE.Vector3(0, 0.9, 0)));
+  const cab = cabinets[+r.dataset.s][+r.dataset.c], n = cabNormal(cab), P = cab.g.position.clone().setY(0.75);
+  closeDrawer(); const side = new THREE.Vector3(-P.x, 0, -P.z).setY(0).normalize().multiplyScalar(0.55); // lean toward room centre to clear furniture
+  flyTo(P, P.clone().addScaledVector(n, 1.5).add(side).add(new THREE.Vector3(0, 1.0, 0)));
 });
 function renderBig() {
   $('p-big').innerHTML = bigList.length ? `<div class="note" style="margin:0 2px 6px">ของชิ้นใหญ่ ${bigList.length} ชิ้น · ยังนับเป็น 1 ช่องในลิ้นชักตามเลข</div>` + bigList.map(it => {
