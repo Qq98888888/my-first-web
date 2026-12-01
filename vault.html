@@ -301,7 +301,7 @@ table.cols td:first-child{white-space:nowrap;color:var(--yellow);font-weight:600
         <h3><span>กติกาเลขทรัพย์</span></h3>
         <div class="note">
           <code>26 11 0 047</code> = ปี ค.ศ. 2026 · เดือน 11 · <b>0 = ตู้ขาว</b> (1 = ตู้เหลือง) · ลำดับที่ 47<br>
-          • คู่ตู้ = ((เดือน − 1) mod 6) + 1 → เดือน 1 กับ 7 ใช้คู่ 1, เดือน 2 กับ 8 ใช้คู่ 2 …<br>
+          • คู่ตู้นับจากซ้ายสุด: คู่ 1 = ก.พ./ส.ค., คู่ 2 = มี.ค./ก.ย., คู่ 3 = เม.ย./ต.ค., คู่ 4 = พ.ค./พ.ย., คู่ 5 = มิ.ย./ธ.ค., คู่ 6 = ก.ค./ม.ค.<br>
           • ลิ้นชัก = ⌈ลำดับ ÷ 30⌉ → 001–030 ลิ้นชัก 1, 031–060 ลิ้นชัก 2 … 331–360 ลิ้นชัก 12<br>
           • ของชิ้นใหญ่ยังนับเป็น 1 ใน 30 ช่องของลิ้นชักนั้น แต่ตัวของวางที่มุมของใหญ่
         </div>
@@ -330,13 +330,13 @@ function parseCode(raw) {
   if (mm < 1 || mm > 12) return { code: c, err: `เดือน "${c.slice(2, 4)}" ไม่ถูกต้อง` };
   if (col > 1) return { code: c, err: `หลักที่ 5 ต้องเป็น 0 (ขาว) หรือ 1 (เหลือง)` };
   if (seq < 1 || seq > CAP) return { code: c, err: `ลำดับ ${seq} เกิน ${CAP} (ตู้ละ ${DRAWERS} ลิ้นชัก × ${PER})` };
-  const slot = (mm - 1) % PAIRS;
+  const slot = (mm + 4) % PAIRS;   // ก.พ.→คู่1 … ก.ค.→คู่6, ส.ค.→คู่1 … ม.ค.→คู่6
   return { code: c, yy, mm, col, seq, slot, drawer: Math.ceil(seq / PER), pos: (seq - 1) % PER + 1 };
 }
 const fmtCode = c => `${c.slice(0, 2)}-${c.slice(2, 4)}-${c[4]}-${c.slice(5)}`;
 const beYY = yy => String((2000 + yy + 543) % 100).padStart(2, '0');
 const monthTxt = (yy, mm) => `${MONTHS[mm - 1]} ${beYY(yy)}`;
-const pairMonths = s => `${MONTHS[s]}/${MONTHS[s + 6]}`;
+const pairMonths = s => `${MONTHS[(s + 1) % 12]}/${MONTHS[(s + 7) % 12]}`;
 const seqRange = d => `${String((d - 1) * PER + 1).padStart(3, '0')}–${String(d * PER).padStart(3, '0')}`;
 
 /* =========================================================
@@ -382,7 +382,7 @@ function drawerStats(s, c, d) {
 function activeMonth(s) {
   for (let k = 0; k < 12; k++) {
     const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
-    if (d.getMonth() % PAIRS === s) return { yy: d.getFullYear() % 100, mm: d.getMonth() + 1 };
+    if ((d.getMonth() + 5) % PAIRS === s) return { yy: d.getFullYear() % 100, mm: d.getMonth() + 1 };
   }
 }
 
@@ -488,7 +488,7 @@ const ceil = new THREE.PointLight(0xffffff, 0.6, 8); ceil.position.set(0, RH - 0
 
 /* materials + helpers */
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o });
-const M_METAL = mat(0xb9bec5, { metalness: 0.45, roughness: 0.45 });
+const M_METAL = mat(0xb2aa8b, { metalness: 0.3, roughness: 0.5 });   // khaki steel, from owner's photo
 const M_DARK = mat(0x2f3338, { metalness: 0.5, roughness: 0.4 });
 const M_BLACK = mat(0x15171a, { roughness: 0.5 });
 const M_WHITE = mat(0xf1f1ee);
@@ -533,7 +533,7 @@ function label(text, { color = '#e6edf6', border = '#facc15', size = 0.32 } = {}
 const numTex = [null];
 for (let d = 1; d <= DRAWERS; d++) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
-  x.fillStyle = '#c3c7cc'; x.fillRect(0, 0, 256, 64);
+  x.fillStyle = '#b6ae90'; x.fillRect(0, 0, 256, 64);
   x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(0, 61, 256, 3); x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(0, 0, 256, 2);
   x.fillStyle = '#1b1d20'; x.fillRect(100, 18, 62, 24);                       // pull slot
   x.fillStyle = '#fbfbf7'; x.fillRect(176, 17, 56, 28); x.strokeStyle = '#8f949a'; x.lineWidth = 2; x.strokeRect(176, 17, 56, 28); // label card
@@ -558,7 +558,7 @@ PHYS.forEach((p, i) => {
   const s = Math.floor(i / 2), col = i % 2;
   const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = p.ry;
   const body = box(CW - 0.004, CH, CD, M_METAL, 0, CH / 2, 0, g);
-  box(CW - 0.004, 0.012, CD, mat(0xcfd3d8, { metalness: 0.4 }), 0, CH + 0.006, 0, g);                    // top plate
+  box(CW - 0.004, 0.012, CD, mat(0xbdb698, { metalness: 0.3 }), 0, CH + 0.006, 0, g);                    // top plate
   box(CW - 0.02, 0.018, 0.012, mat(CAB[col].hex, { emissive: CAB[col].hex, emissiveIntensity: 0.15 }), 0, CH - 0.03, CD / 2 + 0.004, g, false); // colour tag strip
   box(CW - 0.004, BASE - 0.02, 0.01, M_DARK, 0, (BASE - 0.02) / 2, CD / 2 - 0.02, g, false);           // kick plate
   const drawers = [null];
@@ -593,10 +593,20 @@ PHYS.forEach((p, i) => {
 /* low drawer cabinet + money counter (left wall) */
 {
   const cx = LEFT + 0.3, cz = BACK + 1.4;
-  box(0.6, 0.86, 0.8, mat(0x5b6168, { metalness: 0.4, roughness: 0.45 }), cx, 0.43, cz);
-  box(0.62, 0.03, 0.82, mat(0xd8dbde), cx, 0.875, cz);
-  for (let i = 0; i < 6; i++) box(0.012, 0.03, 0.1, M_BLACK, cx + 0.305, 0.76 - i * 0.12, cz - 0.15, scene, false);
-  box(0.012, 0.5, 0.3, mat(0x50565c), cx + 0.303, 0.45, cz + 0.2, scene, false);                   // side door
+  // khaki steel cabinet as in owner's photo: 4 drawers (left) + locking door (right), faces into the room (+x)
+  box(0.5, 0.88, 0.85, M_METAL, cx, 0.44, cz);
+  box(0.52, 0.015, 0.87, mat(0xbdb698), cx, 0.887, cz);
+  box(0.012, 0.06, 0.84, mat(0x8f886d), cx + 0.252, 0.03, cz, scene, false);                       // plinth
+  const dz = cz - 0.2, front = mat(0xb9b193, { roughness: 0.45 });
+  for (let i = 0; i < 4; i++) {
+    const y = 0.15 + (3 - i) * 0.18;
+    box(0.01, 0.165, 0.4, front, cx + 0.255, y, dz, scene, false);
+    box(0.008, 0.028, 0.08, M_BLACK, cx + 0.262, y + 0.01, dz - 0.04, scene, false);               // pull
+    box(0.006, 0.026, 0.045, M_WHITE, cx + 0.262, y + 0.04, dz + 0.1, scene, false);                // label card
+  }
+  box(0.012, 0.64, 0.38, front, cx + 0.255, 0.43, cz + 0.22, scene, false);                         // door
+  box(0.01, 0.1, 0.025, M_BLACK, cx + 0.263, 0.5, cz + 0.06, scene, false);                         // lock
+  box(0.012, 0.03, 0.03, M_BLACK, cx + 0.262, 0.86, dz - 0.04, scene, false);                       // top lock bar
   box(0.26, 0.17, 0.3, mat(0x2a2d31, { metalness: 0.5 }), cx + 0.02, 0.975, cz - 0.15);            // money counter
   const wire = mat(0x111111, { metalness: 0.6 });
   for (const [dx, dz] of [[-0.18, 0.05], [0.18, 0.05], [-0.18, 0.35], [0.18, 0.35]]) box(0.015, 0.4, 0.015, wire, cx + dx, 1.09, cz + dz, scene, false);
