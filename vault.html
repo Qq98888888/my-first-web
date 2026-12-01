@@ -598,20 +598,22 @@ PHYS.forEach((p, i) => {
   box(0.16, 0.12, 0.14, mat(0x8b5a2b), sx + 0.2, 1.24, sz + 0.05);
 }
 /* khaki steel cabinet from owner's photo: 4 drawers (left) + locking door (right); faces +x (into the room) */
-function khakiCabinet(cx, cz) {
-  box(0.5, 0.88, 0.85, M_METAL, cx, 0.44, cz);
-  box(0.52, 0.015, 0.87, mat(0xbdb698), cx, 0.887, cz);
-  box(0.012, 0.06, 0.84, mat(0x8f886d), cx + 0.252, 0.03, cz, scene, false);                       // plinth
-  const dz = cz - 0.2, front = mat(0xb9b193, { roughness: 0.45 });
+function khakiCabinet(cx, cz, face = 1) {      // face = +1 → drawers face +x, -1 → face -x
+  const g = new THREE.Group(); g.position.set(cx, 0, cz); if (face < 0) g.rotation.y = Math.PI; scene.add(g);
+  box(0.5, 0.88, 0.85, M_METAL, 0, 0.44, 0, g);
+  box(0.52, 0.015, 0.87, mat(0xbdb698), 0, 0.887, 0, g);
+  box(0.012, 0.06, 0.84, mat(0x8f886d), 0.252, 0.03, 0, g, false);                                  // plinth
+  const front = mat(0xb9b193, { roughness: 0.45 });
   for (let i = 0; i < 4; i++) {
     const y = 0.15 + (3 - i) * 0.18;
-    box(0.01, 0.165, 0.4, front, cx + 0.255, y, dz, scene, false);
-    box(0.008, 0.028, 0.08, M_BLACK, cx + 0.262, y + 0.01, dz - 0.04, scene, false);               // pull
-    box(0.006, 0.026, 0.045, M_WHITE, cx + 0.262, y + 0.04, dz + 0.1, scene, false);                // label card
+    box(0.01, 0.165, 0.4, front, 0.255, y, -0.2, g, false);
+    box(0.008, 0.028, 0.08, M_BLACK, 0.262, y + 0.01, -0.24, g, false);                              // pull
+    box(0.006, 0.026, 0.045, M_WHITE, 0.262, y + 0.04, -0.1, g, false);                              // label card
   }
-  box(0.012, 0.64, 0.38, front, cx + 0.255, 0.43, cz + 0.22, scene, false);                         // door
-  box(0.01, 0.1, 0.025, M_BLACK, cx + 0.263, 0.5, cz + 0.06, scene, false);                         // lock
-  box(0.012, 0.03, 0.03, M_BLACK, cx + 0.262, 0.86, dz - 0.04, scene, false);                       // top lock bar
+  box(0.012, 0.64, 0.38, front, 0.255, 0.43, 0.22, g, false);                                        // door
+  box(0.01, 0.1, 0.025, M_BLACK, 0.263, 0.5, 0.06, g, false);                                        // lock
+  box(0.012, 0.03, 0.03, M_BLACK, 0.262, 0.86, -0.24, g, false);                                     // top lock bar
+  return g;
 }
 /* low cabinet + money counter (left wall) */
 {
@@ -624,17 +626,18 @@ function khakiCabinet(cx, cz) {
   const cert = box(0.012, 0.5, 0.38, mat(0xf5f3ea), LEFT + 0.008, 1.55, cz - 0.15, scene, false);  // framed certificate
   box(0.01, 0.42, 0.3, mat(0x9ca3af), LEFT + 0.016, 1.57, cz - 0.15, scene, false);
 }
-/* pedestal with figurine, next to desk */
+/* khaki cabinet with figurine, butted against the desk (owner); 80 cm walkway between it and the left-wall cabinet */
+const WALKWAY = 0.8;
+const PED_X = LEFT + 0.55 + WALKWAY + 0.25;
 {
-  const px = LEFT + 0.88, pz = BACK + 1.55;
-  khakiCabinet(px, pz);                                                                              // owner: same khaki cabinet as the photo
+  const px = PED_X, pz = BACK + 1.45;
+  khakiCabinet(px, pz, -1);                                                                          // drawers face the walkway
   box(0.46, 0.32, 0.44, M_WHITE, px + 0.02, 1.05, pz - 0.05);
   cyl(0.11, 0.14, 0.12, mat(0x8a8f97, { metalness: 0.7 }), px + 0.02, 1.27, pz - 0.05);
   const fig = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), mat(0xf3eee2, { roughness: 0.3 })); fig.scale.y = 1.4; fig.position.set(px + 0.02, 1.46, pz - 0.05); scene.add(fig);
 }
 /* folding desk + chairs */
-const WALKWAY = 0.8;   // owner: ~80 cm walkway between the khaki cabinet and the desk
-const DESK = { x: LEFT + 0.88 + 0.25 + WALKWAY + 0.6, z: BACK + 1.45, w: 1.2, d: 0.6, h: 0.74 };
+const DESK = { x: PED_X + 0.25 + 0.6, z: BACK + 1.45, w: 1.2, d: 0.6, h: 0.74 };   // desk end touches the khaki cabinet
 {
   box(DESK.w, 0.03, DESK.d, M_DESK, DESK.x, DESK.h, DESK.z);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -648,9 +651,6 @@ const DESK = { x: LEFT + 0.88 + 0.25 + WALKWAY + 0.6, z: BACK + 1.45, w: 1.2, d:
   const ch = new THREE.Group(); ch.position.set(DESK.x + 0.1, 0, DESK.z - 0.55); scene.add(ch);
   box(0.44, 0.06, 0.42, M_BLACK, 0, 0.46, 0, ch); box(0.44, 0.38, 0.05, M_BLACK, 0, 0.72, -0.2, ch);
   for (const sx of [-1, 1]) box(0.025, 0.46, 0.025, mat(0x9ca3af, { metalness: 0.8 }), sx * 0.2, 0.23, 0, ch);
-  // round stool in front of desk
-  cyl(0.17, 0.17, 0.05, M_BLACK, DESK.x - 0.15, 0.5, DESK.z + 0.55);
-  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.6; const l = cyl(0.012, 0.012, 0.5, M_BLACK, DESK.x - 0.15 + Math.cos(a) * 0.13, 0.25, DESK.z + 0.55 + Math.sin(a) * 0.13, scene, 6); }
   // wooden reclining chair with cushion
   const rc = new THREE.Group(); rc.position.set(DESK.x + 1.0, 0, DESK.z + 0.6); rc.rotation.y = -0.35; scene.add(rc);
   for (const sx of [-1, 1]) {
